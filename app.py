@@ -3,11 +3,12 @@ import pandas as pd
 import requests
 
 st.set_page_config(page_title="Seguimiento Cierre Anual", layout="wide")
-
 st.title("📊 Panel de Compras y Pagos")
 
 WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwa7cAXO7G-I234OSo1C0xKLIz7xeF85YvabqlFOqaaUMGM7NEFfFkolIyZtVW3COsqNQ/exec"
 
+
+@st.cache_data(ttl=20, show_spinner="Cargando datos de la planilla...")
 def obtener_datos(sheet_name):
     try:
         url = f"{WEB_APP_URL}?action=getData&sheet={sheet_name}"
@@ -17,6 +18,8 @@ def obtener_datos(sheet_name):
         st.error(f"Error al conectar con la hoja {sheet_name}: {e}")
         return pd.DataFrame()
 
+
+@st.cache_data(ttl=60, show_spinner=False)
 def buscar_proveedor(codigo):
     try:
         url = f"{WEB_APP_URL}?action=getProveedor&codigo={codigo}"
@@ -26,44 +29,49 @@ def buscar_proveedor(codigo):
     except:
         return ""
 
+
 def guardar_fila(sheet_name, values, n_orden=None, nuevo_estado=None):
     try:
         payload = {
-            "action": "appendRow", 
-            "sheet": sheet_name, 
+            "action": "appendRow",
+            "sheet": sheet_name,
             "values": values,
             "nOrden": n_orden,
-            "nuevoEstado": nuevo_estado
+            "nuevoEstado": nuevo_estado,
         }
         response = requests.post(WEB_APP_URL, json=payload)
+        obtener_datos.clear()
         return response.json()
     except Exception as e:
         st.error(f"Error al guardar: {e}")
         return None
 
+
 def eliminar_fila(sheet_name, orden):
     try:
         payload = {"action": "deleteRow", "sheet": sheet_name, "orden": orden}
         response = requests.post(WEB_APP_URL, json=payload)
+        obtener_datos.clear()
         return response.json()
     except Exception as e:
         st.error(f"Error al eliminar: {e}")
         return None
-        
+
+
 def actualizar_monto_factura(n_orden, n_factura, nuevo_monto):
     try:
         payload = {
             "action": "updateMontoFactura",
             "nOrden": str(n_orden),
             "nFactura": str(n_factura),
-            "nuevoMonto": float(nuevo_monto)
+            "nuevoMonto": float(nuevo_monto),
         }
         response = requests.post(WEB_APP_URL, json=payload)
+        obtener_datos.clear()
         return response.json()
     except Exception as e:
         st.error(f"Error al actualizar el monto: {e}")
         return None
-
 menu = st.sidebar.radio("Secciones", ["Compras", "Facturas", "Tesorería", "Reportes"])
 
 # ==========================================
