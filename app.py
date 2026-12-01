@@ -72,6 +72,11 @@ menu = st.sidebar.radio("Secciones", ["Compras", "Facturas", "Tesorería", "Repo
 if menu == "Compras":
     st.header("📝 Registro de Órdenes de Compra")
 
+    # Cargar datos actuales de COMPRAS y FACTURAS
+    df_compras_actual = obtener_datos("COMPRAS")
+    df_facturas_actual = obtener_datos("FACTURAS")
+    col_oc_fac = df_facturas_actual.columns[0] if not df_facturas_actual.empty else None
+
     # 1. Inicializar variables en session_state si no existen
     if "input_n_orden" not in st.session_state:
         st.session_state.input_n_orden = ""
@@ -95,7 +100,7 @@ if menu == "Compras":
 
     # Buscar estado desde facturas si aplica
     estado_desde_facturas = ""
-    if orden_limpia and not df_facturas_actual.empty:
+    if orden_limpia and not df_facturas_actual.empty and col_oc_fac:
         match_fac = df_facturas_actual[
             df_facturas_actual[col_oc_fac].astype(str).str.strip() == orden_limpia
         ]
