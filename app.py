@@ -71,52 +71,83 @@ menu = st.sidebar.radio("Secciones", ["Compras", "Facturas", "Tesorería", "Repo
 # ==========================================
 if menu == "Compras":
     st.header("📝 Registro de Órdenes de Compra")
-    
+
+    # 1. Inicializar variables en session_state si no existen
     if "input_n_orden" not in st.session_state:
         st.session_state.input_n_orden = ""
     if "input_n_proveedor" not in st.session_state:
         st.session_state.input_n_proveedor = ""
     if "input_monto" not in st.session_state:
         st.session_state.input_monto = 0.0
+    if "ultima_orden_cargada" not in st.session_state:
+        st.session_state.ultima_orden_cargada = None
+
+    # 2. Limpiar campos ANTES de instanciar cualquier widget
+    if st.session_state.get("limpiar_campos_compras", False):
+        st.session_state.input_n_orden = ""
+        st.session_state.input_n_proveedor = ""
+        st.session_state.input_monto = 0.0
+        st.session_state.ultima_orden_cargada = None
+        st.session_state.limpiar_campos_compras = False
 
     n_orden = st.text_input("NUMERO ORDEN DE COMPRAS", key="input_n_orden")
-    
-    df_compras_actual = obtener_datos("COMPRAS")
-    df_facturas_actual = obtener_datos("FACTURAS")
-    
-    orden_existente = None
-    estado_desde_facturas = None
-    
-    if n_orden and not df_facturas_actual.empty:
-        col_oc_fac = next((c for c in df_facturas_actual.columns if "ORDEN" in c.upper()), df_facturas_actual.columns[0])
-        match_fac = df_facturas_actual[df_facturas_actual[col_oc_fac].astype(str).str.strip() == str(n_orden).strip()]
-        if not match_fac.empty:
-            col_est_fac = next((c for c in match_fac.columns if "ESTADO" in c.upper()), match_fac.columns[5] if len(match_fac.columns) > 5 else None)
-            if col_est_fac:
-                estado_desde_facturas = str(match_fac.iloc[-1].get(col_est_fac, ""))
+    orden_limpia = str(n_orden).strip()
 
-    if n_orden and not df_compras_actual.empty and "NUMERO ORDEN DE COMPRAS" in df_compras_actual.columns:
-        match = df_compras_actual[df_compras_actual["NUMERO ORDEN DE COMPRAS"].astype(str).str.strip() == str(n_orden).strip()]
+    # Buscar estado desde facturas si aplica
+    estado_desde_facturas = ""
+    if orden_limpia and not df_facturas_actual.empty:
+        match_fac = df_facturas_actual[
+            df_facturas_actual[col_oc_fac].astype(str).str.strip() == orden_limpia
+        ]
+        if not match_fac.empty:
+            col_est_fac = next(
+                (c for c in match_fac.columns if "ESTADO" in c.upper()),
+                match_fac.columns[5] if len(match_fac.columns) > 5 else None,
+            )
+            if col_est_fac:
+                estado_desde_facturas = str(match_fac.iloc[-1].get(col_est_fac, "")).strip()
+
+    # Buscar orden existente en COMPRAS
+    orden_existente = None
+    default_n_prov = ""
+    default_monto = 0.0
+    default_estado = "Pendiente"
+
+    if orden_limpia and not df_compras_actual.empty and "NUMERO ORDEN DE COMPRAS" in df_compras_actual.columns:
+        match = df_compras_actual[
+            df_compras_actual["NUMERO ORDEN DE COMPRAS"].astype(str).str.strip() == orden_limpia
+        ]
         if not match.empty:
             fila_encontrada = match.iloc[0]
-            if str(fila_encontrada.get("PROVEEDOR", "")) != "ANULADO":
+            if str(fila_encontrada.get("PROVEEDOR", "")).strip().upper() != "ANULADO":
                 orden_existente = fila_encontrada
+                default_n_prov = str(orden_existente.get("N PROVEEDOR", "")).strip()
+                try:
+                    default_monto = float(orden_existente.get("MONTO", 0.0) or 0.0)
+                except (ValueError, TypeError):
+                    default_monto = 0.0
 
-    default_n_prov = str(orden_existente.get("N PROVEEDOR", "")) if orden_existente is not None else ""
-    default_monto = float(orden_existente.get("MONTO", 0.0)) if orden_existente is not None else 0.0
-    
-    default_estado = "Pendiente"
-    if estado_desde_facturas and estado_desde_facturas in ["Parcial", "Cerrada", "Pendiente"]:
-        default_estado = estado_desde_facturas
-    elif orden_existente is not None:
-        default_estado = str(orden_existente.get("ESTADO", "Pendiente"))
-    
-    estados_disponibles = ["Pendiente","Anulada"]
+                if estado_desde_facturas in ["Parcial", "Cerrada", "Pendiente"]:
+                    default_estado = estado_desde_facturas
+                else:
+                    default_estado = str(orden_existente.get("ESTADO", "Pendiente") or "Pendiente")
+
+    # Sincronizar autocompletado si cambia el número de orden consultado
+    if orden_limpia != st.session_state.ultima_orden_cargada:
+        st.session_state.ultima_orden_cargada = orden_limpia
+        if orden_existente is not None:
+            st.session_state.input_n_proveedor = default_n_prov
+            st.session_state.input_monto = default_monto
+        elif not orden_limpia:
+            st.session_state.input_n_proveedor = ""
+            st.session_state.input_monto = 0.0
+
+    estados_disponibles = ["Pendiente", "Anulada"]
     idx_estado = estados_disponibles.index(default_estado) if default_estado in estados_disponibles else 0
 
     fecha = st.date_input("FECHA")
-    n_proveedor = st.text_input("N PROVEEDOR", value=default_n_prov, key="input_n_proveedor")
-    
+    n_proveedor = st.text_input("N PROVEEDOR", key="input_n_proveedor")
+
     nombre_proveedor_auto = ""
     if n_proveedor:
         nombre_proveedor_auto = buscar_proveedor(n_proveedor)
@@ -124,29 +155,35 @@ if menu == "Compras":
             nombre_proveedor_auto = "PROVEEDOR NO ENCONTRADO"
 
     proveedor = st.text_input("PROVEEDOR", value=nombre_proveedor_auto)
-    monto = st.number_input("MONTO", min_value=0.0, format="%.2f", value=default_monto, key="input_monto")
+    monto = st.number_input("MONTO", min_value=0.0, format="%.2f", key="input_monto")
     estado = st.selectbox("ESTADO", estados_disponibles, index=idx_estado)
 
     if orden_existente is not None:
-        st.warning(f"⚠️ La Orden N° **{n_orden}** ya se encuentra registrada en la planilla. Estado actual: **{default_estado}**")
+        st.warning(
+            f"⚠️ La Orden N° **{n_orden}** ya se encuentra registrada en la planilla. "
+            f"Estado actual: **{default_estado}**"
+        )
         if st.button("🗑️ Anular / Limpiar este Registro"):
             res = eliminar_fila("COMPRAS", str(n_orden))
             if res and res.get("status") == "deleted":
                 st.success(f"¡Orden N° {n_orden} anulada correctamente!")
-                st.session_state.input_n_orden = ""
-                st.session_state.input_n_proveedor = ""
-                st.session_state.input_monto = 0.0
+                st.session_state.limpiar_campos_compras = True
                 st.rerun()
     else:
         if st.button("Guardar Orden de Compra"):
             if n_orden:
-                valores = [str(n_orden), str(fecha), str(n_proveedor), str(proveedor), float(monto), str(estado)]
+                valores = [
+                    str(n_orden),
+                    str(fecha),
+                    str(n_proveedor),
+                    str(proveedor),
+                    float(monto),
+                    str(estado),
+                ]
                 resultado = guardar_fila("COMPRAS", valores)
                 if resultado:
                     st.success(f"¡Orden de Compra {n_orden} guardada exitosamente!")
-                    st.session_state.input_n_orden = ""
-                    st.session_state.input_n_proveedor = ""
-                    st.session_state.input_monto = 0.0
+                    st.session_state.limpiar_campos_compras = True
                     st.rerun()
             else:
                 st.warning("Por favor completa al menos el Número de Orden de Compras.")
