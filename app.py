@@ -72,6 +72,19 @@ menu = st.sidebar.radio("Secciones", ["Compras", "Facturas", "Tesorería", "Repo
 if menu == "Compras":
     st.header("📝 Registro de Órdenes de Compra")
 
+    # Mostrar mensaje guardado de la ejecución anterior (si existe) y limpiarlo
+    if "mensaje_compras" not in st.session_state:
+        st.session_state.mensaje_compras = None
+    if "tipo_mensaje_compras" not in st.session_state:
+        st.session_state.tipo_mensaje_compras = "success"
+
+    if st.session_state.mensaje_compras:
+        if st.session_state.tipo_mensaje_compras == "success":
+            st.success(st.session_state.mensaje_compras)
+        elif st.session_state.tipo_mensaje_compras == "info":
+            st.info(st.session_state.mensaje_compras)
+        st.session_state.mensaje_compras = None
+
     # Cargar datos actuales de COMPRAS y FACTURAS
     df_compras_actual = obtener_datos("COMPRAS")
     df_facturas_actual = obtener_datos("FACTURAS")
@@ -171,7 +184,8 @@ if menu == "Compras":
         if st.button("🗑️ Anular / Limpiar este Registro"):
             res = eliminar_fila("COMPRAS", str(n_orden))
             if res and res.get("status") == "deleted":
-                st.success(f"¡Orden N° {n_orden} anulada correctamente!")
+                st.session_state.mensaje_compras = f"¡Orden N° {n_orden} anulada correctamente!"
+                st.session_state.tipo_mensaje_compras = "info"
                 st.session_state.limpiar_campos_compras = True
                 st.rerun()
     else:
@@ -187,12 +201,12 @@ if menu == "Compras":
                 ]
                 resultado = guardar_fila("COMPRAS", valores)
                 if resultado:
-                    st.success(f"¡Orden de Compra {n_orden} guardada exitosamente!")
+                    st.session_state.mensaje_compras = f"¡Orden de Compra {n_orden} guardada exitosamente!"
+                    st.session_state.tipo_mensaje_compras = "success"
                     st.session_state.limpiar_campos_compras = True
                     st.rerun()
             else:
                 st.warning("Por favor completa al menos el Número de Orden de Compras.")
-
 # ==========================================
 # 2. SECCIÓN FACTURAS
 # ==========================================
